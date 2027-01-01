@@ -1,7 +1,7 @@
 // HAOS Training — Service Worker
 // Caches all app shell files for full offline use
 
-const CACHE_NAME = 'haos-training-v7';
+const CACHE_NAME = 'haos-training-v8';
 
 const SHELL_FILES = [
   './',
@@ -12,6 +12,7 @@ const SHELL_FILES = [
   './data_tba.js',
   './data_4day.js',
   './data_apt.js',
+  './data_physique.js',
   './manifest.json',
   './icon.svg'
 ];

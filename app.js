@@ -23,6 +23,45 @@ const Store = {
   }
 };
 
+// ── Result log ────────────────────────────────────────────────────────────────
+// Kept apart from the ticks. Keyed by program, week and movement id, so a log
+// survives changes to the order of exercises. Everything stays on this device.
+const Log = {
+  key:  (pid, wi, id) => `haos:log:${pid}:w${wi}:${id}`,
+  bkey: pid => `haos:baseline:${pid}`,
+  read(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } },
+  write(k, field, value) {
+    const data = Log.read(k), v = value.trim();
+    if (v) data[field] = v; else delete data[field];
+    Object.keys(data).length ? localStorage.setItem(k, JSON.stringify(data)) : localStorage.removeItem(k);
+  },
+  // Most recent earlier week with anything logged for this movement
+  last(pid, wi, id) {
+    for (let i = wi - 1; i >= 0; i--) {
+      const data = Log.read(Log.key(pid, i, id));
+      if (Object.keys(data).length) return { week: i, data };
+    }
+    return null;
+  },
+  // Scores for one side of the baseline table, e.g. { bench: '100', rounds: '6.5' }
+  scores(pid, col) {
+    const data = Log.read(Log.bkey(pid)), out = {};
+    Object.keys(data).forEach(k => { const [c, f] = k.split('.'); if (c === col) out[f] = data[k]; });
+    return out;
+  },
+  input(k, field, { label, hint, text }) {
+    const el = document.createElement('input');
+    el.type = 'text';
+    el.inputMode = text ? 'text' : 'decimal';
+    el.autocomplete = 'off';
+    el.placeholder = hint || '';
+    el.setAttribute('aria-label', label);
+    el.value = Log.read(k)[field] || '';
+    el.addEventListener('input', () => Log.write(k, field, el.value));
+    return el;
+  },
+};
+
 // ── Screen Navigation ─────────────────────────────────────────────────────────
 const App = {
   showScreen(id) {
@@ -35,6 +74,9 @@ const App = {
   renderPrograms() {
     const list = document.getElementById('program-list');
     list.innerHTML = '';
+    const archive = document.createElement('div');
+    archive.className = 'archive-list';
+    archive.hidden = true;
     WORKOUT_DATA.programs.forEach(prog => {
       const el = document.createElement('div');
       el.className = 'program-card';
@@ -63,8 +105,19 @@ const App = {
         </div>
       `;
       el.addEventListener('click', () => App.openProgram(prog.id));
-      list.appendChild(el);
+      (prog.archived ? archive : list).appendChild(el);
     });
+    if (archive.children.length) {
+      const btn = document.createElement('button');
+      btn.className = 'archive-toggle';
+      const label = () => {
+        btn.textContent = `${archive.hidden ? '▸' : '▾'} Archive (${archive.children.length})`;
+        btn.setAttribute('aria-expanded', String(!archive.hidden));
+      };
+      btn.addEventListener('click', () => { archive.hidden = !archive.hidden; label(); });
+      label();
+      list.append(btn, archive);
+    }
   },
 
   openProgram(id) {
@@ -79,6 +132,20 @@ const App = {
     const list = document.getElementById('week-list');
     list.innerHTML = '';
     let lastBlock = '';
+    if (prog.baseline) {
+      const el = document.createElement('div');
+      el.className = 'week-card baseline-card';
+      el.innerHTML = `
+        <div class="week-card-left">
+          <div class="week-num">Scores</div>
+          <div class="week-label">Baseline & Retest</div>
+          <div class="week-note">${prog.baseline.intro}</div>
+        </div>
+        <div class="week-arrow">›</div>
+      `;
+      el.addEventListener('click', () => App.openBaseline('screen-weeks'));
+      list.appendChild(el);
+    }
     prog.weeks.forEach((week, i) => {
       if (week.blockLabel !== lastBlock) {
         lastBlock = week.blockLabel;
@@ -145,6 +212,10 @@ const App = {
     const pct = total ? Math.round((done/total)*100) : 0;
 
     const content = document.getElementById('day-content');
+    const sameDay = content.dataset.day === `${pid}:${wi}:${di}`;
+    const scroll  = sameDay ? content.scrollTop : 0;
+    content.dataset.day = `${pid}:${wi}:${di}`;
+    const scores = State.program.baseline ? Log.scores(pid, State.program.baseline.keys[0]) : {};
     content.innerHTML = `
       <div class="day-header">${day.label}</div>
       <div class="day-progress">${done} of ${total} completed</div>
@@ -158,12 +229,13 @@ const App = {
       card.dataset.ei = ei;
 
       const typeLabel = { strength:'Strength', run:'Run', bike:'Bike', conditioning:'Conditioning', mobility:'Mobility', rest:'Rest' }[ex.type] || ex.type;
-      const logIcon   = isDone ? '✓ Completed' : '+ Log Result';
+      const logIcon   = isDone ? '✓ Completed' : (State.program.baseline ? 'Mark as done' : '+ Log Result');
+      const notes     = ex.notes.concat(ex.dynamic ? ex.dynamic(scores) : []);
 
       card.innerHTML = `
         <div class="type-badge type-${ex.type}">${typeLabel}</div>
         <div class="exercise-title">${ex.title}</div>
-        ${ex.notes.length ? `<ul class="exercise-notes">${ex.notes.map(n=>`<li>${n}</li>`).join('')}</ul>` : ''}
+        ${notes.length ? `<ul class="exercise-notes">${notes.map(n=>`<li>${n}</li>`).join('')}</ul>` : ''}
         ${ex.type!=='rest' ? `<button class="log-btn">${logIcon}</button>` : ''}
       `;
 
@@ -172,12 +244,96 @@ const App = {
           e.stopPropagation();
           Store.toggle(pid, wi, di, ei);
           App.renderDayContent();
-          // scroll back to same position
         });
+      }
+      const btn = card.querySelector('.log-btn');
+      (ex.log || []).forEach(mv => card.insertBefore(App.logBlock(pid, wi, mv), btn));
+      if (ex.openBaseline) {
+        const open = document.createElement('button');
+        open.className = 'score-btn';
+        open.textContent = 'Enter your scores';
+        open.addEventListener('click', () => App.openBaseline('screen-days'));
+        card.insertBefore(open, btn);
       }
 
       content.appendChild(card);
     });
+    content.scrollTop = scroll;
+  },
+
+  // Boxes for one movement, with the last logged week shown for reference
+  logBlock(pid, wi, mv) {
+    const key = Log.key(pid, wi, mv.id);
+    const box = document.createElement('div');
+    box.className = 'log-block';
+    const name = document.createElement('div');
+    name.className = 'log-name';
+    name.textContent = mv.name;
+    box.appendChild(name);
+    const last = Log.last(pid, wi, mv.id);
+    if (last) {
+      const el = document.createElement('div');
+      el.className = 'log-last';
+      el.textContent = `Week ${State.program.weeks[last.week].weekNum}: ` +
+        mv.fields.filter(f => last.data[f.k]).map(f => `${f.label} ${last.data[f.k]}`).join(', ');
+      box.appendChild(el);
+    }
+    const row = document.createElement('div');
+    row.className = 'log-fields';
+    mv.fields.forEach(f => {
+      const wrap = document.createElement('label');
+      wrap.className = 'log-field';
+      const cap = document.createElement('span');
+      cap.textContent = f.label;
+      wrap.append(cap, Log.input(key, f.k, { ...f, label: `${mv.name}, ${f.label}` }));
+      row.appendChild(wrap);
+    });
+    box.appendChild(row);
+    return box;
+  },
+
+  // ── Baseline & Retest ───────────────────────────────────────────────────────
+  openBaseline(from) {
+    const prog = State.program, base = prog.baseline;
+    App.baselineFrom = from;
+    const content = document.getElementById('baseline-content');
+    content.innerHTML = `<p class="baseline-intro">${base.intro}</p>`;
+    base.groups.forEach(group => {
+      const card = document.createElement('div');
+      card.className = 'exercise-card baseline-table';
+      card.innerHTML = `
+        <div class="baseline-row baseline-head">
+          <div>${group.title}</div><div>${base.dates[0]}</div><div>${base.dates[1]}</div>
+        </div>`;
+      group.rows.forEach(f => {
+        const row = document.createElement('div');
+        row.className = 'baseline-row';
+        row.innerHTML = `<div>${f.label}<span>${f.unit}</span></div>`;
+        base.keys.forEach((col, i) => row.appendChild(
+          Log.input(Log.bkey(prog.id), `${col}.${f.k}`, { label: `${f.label}, ${base.dates[i]}`, text: f.text })));
+        card.appendChild(row);
+      });
+      content.appendChild(card);
+    });
+    const title = document.createElement('div');
+    title.className = 'block-section-label';
+    title.textContent = 'The session';
+    content.appendChild(title);
+    base.session.forEach(ex => {
+      const card = document.createElement('div');
+      card.className = `exercise-card type-${ex.type}`;
+      card.innerHTML = `
+        <div class="exercise-title">${ex.title}</div>
+        <ul class="exercise-notes">${ex.notes.map(n => `<li>${n}</li>`).join('')}</ul>`;
+      content.appendChild(card);
+    });
+    content.scrollTop = 0;
+    App.showScreen('screen-baseline');
+  },
+
+  closeBaseline() {
+    if (App.baselineFrom === 'screen-days') App.renderDayContent();   // pick up new scores
+    App.showScreen(App.baselineFrom || 'screen-weeks');
   },
 
   back() {
