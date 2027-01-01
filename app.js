@@ -62,48 +62,16 @@ const Log = {
   },
 };
 
-// ── Daily pelvic tilt block ───────────────────────────────────────────────────
-// Ticks are kept by calendar date, so the home screen, the day view and the
-// Pelvic Tilt screen always agree.
+// ── Nightly pelvic tilt block ─────────────────────────────────────────────────
+// One tick per night. Before 4am still counts as the night before.
 const Tilt = {
   iso:  d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`,
-  key:  (date, id) => `haos:tilt:${Tilt.iso(date)}:${id}`,
-  get program() { return WORKOUT_DATA.programs.find(p => p.tilt); },
-  items(date) { const p = Tilt.program.tilt.forDate(date); return [...p.activation, ...p.stretch]; },
-  isDone: (date, id) => localStorage.getItem(Tilt.key(date, id)) === '1',
-  toggle(date, id) {
-    const k = Tilt.key(date, id);
-    Tilt.isDone(date, id) ? localStorage.removeItem(k) : localStorage.setItem(k, '1');
-  },
-  progress(date) {
-    const items = Tilt.items(date);
-    return { done: items.filter(x => Tilt.isDone(date, x.id)).length, total: items.length };
-  },
-  dateOf(wi, di) { const [y, m, d] = Tilt.program.tilt.start; return new Date(y, m, d + wi * 7 + di); },
-
-  // A card of tickable drills
-  card(date, title, sub, items, onChange) {
-    const card = document.createElement('div');
-    card.className = 'exercise-card type-mobility tilt-card';
-    card.innerHTML = `
-      <div class="type-badge type-mobility">Pelvic tilt</div>
-      <div class="exercise-title">${title}</div>
-      <div class="tilt-sub">${sub}</div>`;
-    items.forEach(x => {
-      const row = document.createElement('button');
-      const paint = () => {
-        const on = Tilt.isDone(date, x.id);
-        row.className = `tilt-row${on ? ' on' : ''}`;
-        row.setAttribute('aria-pressed', String(on));
-      };
-      row.innerHTML = `
-        <span class="tilt-tick">✓</span>
-        <span class="tilt-text"><b>${x.title}</b>${x.notes.map(n => `<small>${n}</small>`).join('')}</span>`;
-      row.addEventListener('click', () => { Tilt.toggle(date, x.id); paint(); onChange && onChange(); });
-      paint();
-      card.appendChild(row);
-    });
-    return card;
+  key:  date => `haos:tilt:${Tilt.iso(date)}:night`,
+  get plan() { const p = WORKOUT_DATA.programs.find(p => p.tilt); return p && p.tilt; },
+  tonight() { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() - (n.getHours() < 4 ? 1 : 0)); },
+  isDone: date => localStorage.getItem(Tilt.key(date)) === '1',
+  toggle(date) {
+    Tilt.isDone(date) ? localStorage.removeItem(Tilt.key(date)) : localStorage.setItem(Tilt.key(date), '1');
   },
 };
 
@@ -119,7 +87,7 @@ const App = {
   renderPrograms() {
     const list = document.getElementById('program-list');
     list.innerHTML = '';
-    if (Tilt.program) list.appendChild(App.tiltHomeCard());
+    if (Tilt.plan) list.appendChild(App.tiltHomeCard());
     const archive = document.createElement('div');
     archive.className = 'archive-list';
     archive.hidden = true;
@@ -166,42 +134,49 @@ const App = {
     }
   },
 
-  // Home screen: is today's pelvic tilt block done, and how has this week gone?
+  // Home screen: tonight's pelvic tilt block, its one tick, and this week so far
   tiltHomeCard() {
-    const now = new Date(), { done, total } = Tilt.progress(now), all = done === total;
-    const el = document.createElement('button');
-    el.className = `tilt-home${all ? ' on' : ''}`;
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7);
+    const night = Tilt.tonight(), done = Tilt.isDone(night);
+    const el = document.createElement('div');
+    el.className = `tilt-home${done ? ' on' : ''}`;
     const dots = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
-      const p = Tilt.progress(d), cls = p.done === p.total ? 'full' : p.done ? 'part' : '';
-      return `<span class="tilt-dot ${cls}${Tilt.iso(d) === Tilt.iso(now) ? ' today' : ''}">${'MTWTFSS'[i]}</span>`;
+      const d = new Date(night.getFullYear(), night.getMonth(), night.getDate() - (night.getDay() + 6) % 7 + i);
+      return `<span class="tilt-dot${Tilt.isDone(d) ? ' full' : ''}${Tilt.iso(d) === Tilt.iso(night) ? ' today' : ''}">${'MTWTFSS'[i]}</span>`;
     }).join('');
     el.innerHTML = `
-      <span class="tilt-home-main">
-        <b>${all ? '✓ Pelvic tilt done today' : 'Pelvic tilt: not done today'}</b>
-        <small>${done} of ${total} exercises ticked</small>
-      </span>
-      <span class="tilt-dots">${dots}</span>`;
-    el.addEventListener('click', () => App.openTilt());
+      <button class="tilt-check" aria-pressed="${done}" aria-label="Pelvic tilt done tonight"><span class="tilt-tick">✓</span></button>
+      <button class="tilt-open">
+        <b>${done ? 'Pelvic tilt done tonight' : `Tonight: pelvic tilt, ${Tilt.plan.min} min`}</b>
+        <small>See the ${Tilt.plan.drills.length} exercises ›</small>
+        <span class="tilt-dots">${dots}</span>
+      </button>`;
+    el.querySelector('.tilt-check').addEventListener('click', () => { Tilt.toggle(night); el.replaceWith(App.tiltHomeCard()); });
+    el.querySelector('.tilt-open').addEventListener('click', () => App.openTilt());
     return el;
   },
 
   openTilt() {
-    const now = new Date(), plan = Tilt.program.tilt.forDate(now);
-    const content = document.getElementById('tilt-content');
+    const night = Tilt.tonight(), content = document.getElementById('tilt-content');
     content.innerHTML = `
-      <div class="day-header">${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <div class="day-progress"></div>`;
-    const count = () => {
-      const { done, total } = Tilt.progress(now);
-      content.querySelector('.day-progress').textContent = done === total ? 'All done for today' : `${done} of ${total} done`;
+      <div class="day-header">${night.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      <div class="day-progress">About ${Tilt.plan.min} min, every night</div>`;
+    Tilt.plan.drills.forEach(x => {
+      const card = document.createElement('div');
+      card.className = 'exercise-card type-mobility';
+      card.innerHTML = `
+        <div class="exercise-title">${x.title}</div>
+        <ul class="exercise-notes">${x.notes.map(n => `<li>${n}</li>`).join('')}</ul>`;
+      content.appendChild(card);
+    });
+    const btn = document.createElement('button');
+    const paint = () => {
+      const on = Tilt.isDone(night);
+      btn.className = `score-btn tilt-done${on ? ' on' : ''}`;
+      btn.textContent = on ? '✓ Done tonight' : 'Mark as done';
     };
-    if (plan.activation.length) content.appendChild(Tilt.card(now, 'Activation',
-      plan.training ? `Before the lifts, about ${plan.minutes.activation} min.` : `About ${plan.minutes.routine} min.`, plan.activation, count));
-    if (plan.stretch.length) content.appendChild(Tilt.card(now, 'Stretches',
-      plan.training ? `To finish, about ${plan.minutes.stretch} min.` : `About ${plan.minutes.routine} min.`, plan.stretch, count));
-    count();
+    btn.addEventListener('click', () => { Tilt.toggle(night); paint(); });
+    paint();
+    content.appendChild(btn);
     content.scrollTop = 0;
     App.showScreen('screen-tilt');
   },
@@ -310,17 +285,7 @@ const App = {
       <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
     `;
 
-    // Pelvic tilt block: activation before the first lifts, stretches at the end.
-    // Rest days show the whole short routine.
-    const tilt = State.program.tilt ? State.program.tilt.forDate(Tilt.dateOf(wi, di)) : null;
-    const tiltDate = tilt && Tilt.dateOf(wi, di);
-    const addTilt = (title, sub, items) => { if (items.length) content.appendChild(Tilt.card(tiltDate, title, sub, items)); };
-    const firstLift = day.exercises.findIndex(ex => ex.type === 'strength');
-    if (tilt && !tilt.training) addTilt('Pelvic Tilt Routine', `About ${tilt.minutes.routine} min.`, [...tilt.activation, ...tilt.stretch]);
-
     day.exercises.forEach((ex, ei) => {
-      if (tilt && tilt.training && ei === firstLift) addTilt('Activation', `Before the lifts, about ${tilt.minutes.activation} min.`, tilt.activation);
-
       const isDone = Store.isDone(pid, wi, di, ei);
       const card = document.createElement('div');
       card.className = `exercise-card type-${ex.type}${isDone?' done':''}`;
@@ -331,7 +296,7 @@ const App = {
       const notes     = ex.notes.concat(ex.dynamic ? ex.dynamic(scores) : []);
 
       card.innerHTML = `
-        <div class="type-badge type-${ex.type}">${typeLabel}</div>
+        <div class="type-badge type-${ex.type}">${typeLabel}</div>${ex.min ? `<span class="block-min">${ex.min} min</span>` : ''}
         <div class="exercise-title">${ex.title}</div>
         ${notes.length ? `<ul class="exercise-notes">${notes.map(n=>`<li>${n}</li>`).join('')}</ul>` : ''}
         ${ex.type!=='rest' ? `<button class="log-btn">${logIcon}</button>` : ''}
@@ -356,7 +321,6 @@ const App = {
 
       content.appendChild(card);
     });
-    if (tilt && tilt.training) addTilt('Stretches', `To finish, about ${tilt.minutes.stretch} min.`, tilt.stretch);
     content.scrollTop = scroll;
   },
 
@@ -422,7 +386,7 @@ const App = {
       const card = document.createElement('div');
       card.className = `exercise-card type-${ex.type}`;
       card.innerHTML = `
-        <div class="exercise-title">${ex.title}</div>
+        ${ex.min ? `<span class="block-min">${ex.min} min</span>` : ''}<div class="exercise-title">${ex.title}</div>
         <ul class="exercise-notes">${ex.notes.map(n => `<li>${n}</li>`).join('')}</ul>`;
       content.appendChild(card);
     });
@@ -436,7 +400,7 @@ const App = {
   },
 
   back() {
-    App.renderPrograms();   // today's pelvic tilt status may have changed
+    App.renderPrograms();   // tonight's pelvic tilt status may have changed
     App.showScreen('screen-programs');
   },
 

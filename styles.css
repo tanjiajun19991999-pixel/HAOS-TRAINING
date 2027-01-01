@@ -300,38 +300,33 @@ body {
 .baseline-head { font-size: 12px; font-weight: 700; color: var(--muted); }
 .baseline-head div:not(:first-child) { text-align: center; }
 
-/* ── Daily pelvic tilt block ─────────────────────────────────────────────── */
+/* ── Block minutes ───────────────────────────────────────────────────────── */
+.block-min { float: right; font-size: 13px; font-weight: 700; color: var(--muted); }
+
+/* ── Nightly pelvic tilt block ───────────────────────────────────────────── */
 .tilt-home {
-  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-  width: 100%; padding: 16px 18px; margin-bottom: 14px;
-  background: #0d1f1d; color: var(--text); text-align: left; font-family: inherit;
-  border: 1px solid var(--teal); border-radius: 16px; cursor: pointer;
+  display: flex; align-items: center; width: 100%; margin-bottom: 14px;
+  background: #0d1f1d; border: 1px solid var(--teal); border-radius: 16px;
 }
-.tilt-home b { display: block; font-size: 16px; }
-.tilt-home small { font-size: 12px; color: #9aa; }
+.tilt-home button { background: none; border: none; color: var(--text); font-family: inherit; cursor: pointer; }
+.tilt-check { align-self: stretch; display: flex; align-items: center; padding: 0 12px 0 18px; }
+.tilt-open  { flex: 1; min-width: 0; padding: 16px 18px 16px 4px; text-align: left; }
+.tilt-open b { display: block; font-size: 16px; }
+.tilt-open small { font-size: 13px; color: #9aa; }
 .tilt-home.on { border-color: var(--green); }
 .tilt-home.on b { color: var(--green); }
-.tilt-dots { display: flex; gap: 5px; }
+.tilt-tick {
+  width: 32px; height: 32px; border-radius: 9px;
+  display: flex; align-items: center; justify-content: center;
+  border: 2px solid #55706d; color: transparent; font-weight: 800; font-size: 17px;
+}
+.tilt-home.on .tilt-tick { background: var(--green); border-color: var(--green); color: #06210f; }
+.tilt-dots { display: flex; gap: 6px; margin-top: 10px; }
 .tilt-dot {
   width: 24px; height: 24px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 700; color: #9aa; border: 1.5px solid var(--border);
 }
-.tilt-dot.part  { border-color: var(--green); }
 .tilt-dot.full  { background: var(--green); border-color: var(--green); color: #06210f; }
 .tilt-dot.today { outline: 2px solid var(--text); outline-offset: 1px; }
-.tilt-sub { font-size: 13px; color: #9aa; margin-bottom: 10px; }
-.tilt-row {
-  display: flex; gap: 12px; align-items: flex-start; width: 100%;
-  padding: 12px 0; background: none; border: none; border-top: 1px solid var(--border);
-  color: var(--text); font-family: inherit; text-align: left; cursor: pointer;
-}
-.tilt-text b { display: block; font-size: 14px; line-height: 1.3; }
-.tilt-text small { display: block; font-size: 12px; color: #9aa; margin-top: 3px; line-height: 1.35; }
-.tilt-tick {
-  flex-shrink: 0; width: 26px; height: 26px; border-radius: 8px;
-  display: flex; align-items: center; justify-content: center;
-  border: 2px solid #55706d; color: transparent; font-weight: 800; font-size: 14px;
-}
-.tilt-row.on .tilt-tick { background: var(--green); border-color: var(--green); color: #06210f; }
-.tilt-row.on b { color: #9aa; text-decoration: line-through; }
+.tilt-done.on { background: var(--green); color: #06210f; }
