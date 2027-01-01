@@ -13,6 +13,9 @@
 //    dynamic(scores) → extra notes worked out from the saved baseline scores
 //    log: [{ id, name, fields:[{ k, label, hint, text }] }] → boxes to fill in
 //    openBaseline: true → shows a button to the Baseline & Retest screen
+//
+//  The pelvic tilt block is not part of a day's exercise list, so adding it does
+//  not shift any ticks. See tiltPlan below.
 // ─────────────────────────────────────────────────────────────────────────────
 (function () {
   const s  = (title, notes = [], extra = {}) => ({ type: 'strength',     title, notes, ...extra });
@@ -90,8 +93,8 @@
           log: [wave('mon_bench', 'Bench press', 'Back-off'), wave('mon_pull', 'Pull-ups (kg added)', 'Back-off')],
         });
     const n = dl ? 2 : 3, d = dl ? 2 : 4;
-    return { label: 'Monday — Heavy Upper (' + (dl ? 40 : 60) + ' min)', exercises: [
-      m('Warm Up (2 Rounds)', ['5 overhead press, light', '12 light rows', '20 glute bridges', 'Then build up to your first bench weight.']),
+    return { label: 'Monday — Heavy Upper (' + (dl ? 50 : 65) + ' min)', exercises: [
+      m('Warm Up (2 Rounds)', ['5 overhead press, light', '12 light rows', 'Then build up to your first bench weight.']),
       main,
       s('Superset — Low-incline Smith Press + Cable Row: ' + n + ' × 8-10 each', ['Rest 90 sec.', W[w].effort, ...(dl ? [] : [UP])], {
         log: [sets('mon_incline', 'Low-incline Smith press', n), sets('mon_row', 'Cable row', n)],
@@ -108,7 +111,7 @@
     const k = W[w], dl = w === 4, n = dl ? 2 : 3;
     const LEG = 'When every set reaches the top of the rep range, add 5kg next week.';
     const find = w === 1 ? ['Week 1 finds your weight. Your legs will be tired from the run, so build up slowly.'] : [];
-    return { label: 'Tuesday — Fast Run + Legs (' + (dl ? 45 : 65) + ' min)', exercises: [
+    return { label: 'Tuesday — Fast Run + Legs (' + (dl ? 55 : 70) + ' min)', exercises: [
       r('10 Min Warm Up Run', ['Build pace slowly and run the last 30 sec fast.']),
       r(k.tempo + ' at ' + k.pace, ['90 sec easy jog between efforts.', dl ? 'Easy week. Stop while it still feels controlled.' : 'If you cannot hold the pace after 2 efforts, jog the rest easy.'], {
         log: [{ id: 'tue_tempo', name: 'Tempo efforts', fields: [{ k: 'done', label: 'Efforts', hint: 'done' }, { k: 'pace', label: 'Avg pace', hint: 'min:sec', text: true }] }],
@@ -125,7 +128,7 @@
   // ── WEDNESDAY — Kettlebells ───────────────────────────────────────────────
   function wednesday(w) {
     const dl = w === 4, n = dl ? 3 : 5, k = dl ? 2 : 4;
-    return { label: 'Wednesday — Kettlebells (' + (dl ? 30 : 50) + ' min)', exercises: [
+    return { label: 'Wednesday — Kettlebells (' + (dl ? 40 : 55) + ' min)', exercises: [
       m('Warm Up (5 min)', ['10 halos each way, light', '10 light cleans per arm']),
       s('Clean & Press: ' + n + ' × 5-8 per arm', ['Rest 90 sec.', W[w].effort, ...(dl ? [] : ['When every set reaches 8 per arm, go up a bell.'])], {
         dynamic: b => [(dl ? 'One bell lighter than ' : 'Start with ') + bell(PRESS, b) + '.'],
@@ -147,12 +150,12 @@
 
   // ── FRIDAY — Higher-rep Upper + Easy Run (Week 4: retest) ─────────────────
   function friday(w) {
-    if (w === 4) return { label: 'Friday 29 January — Retest (60 min)', exercises: [
+    if (w === 4) return { label: 'Friday 29 January — Retest (65 min)', exercises: [
       ...sessionExercises(),
       m('Measurements', ['Body weight, waist, shoulders and upper arms.', 'Measure at the same time of day as your baseline.'], { openBaseline: true }),
     ] };
     const x = w === 3 ? 5 : 4;
-    return { label: 'Friday — Higher-rep Upper + Easy Run (70 min)', exercises: [
+    return { label: 'Friday — Higher-rep Upper + Easy Run (75 min)', exercises: [
       m('Warm Up (5 min)', ['Light band or cable pull-aparts, then one easy set of the first two lifts.']),
       s('Superset — Incline Dumbbell Press 4 × 10-12 + Lat Pulldown ' + x + ' × 10-12', ['Lower the dumbbells for 3 sec. Rest 60 sec.', W[w].effort, DB], {
         log: [sets('fri_incline', 'Incline dumbbell press', 4), sets('fri_pulldown', 'Lat pulldown', x)],
@@ -191,6 +194,49 @@
     ];
   }
 
+  // ── Daily pelvic tilt block ───────────────────────────────────────────────
+  // Uses the exercises, holds and reps of the Anterior Pelvic Tilt Fix program,
+  // so that program stays the single source. Training days get two activation
+  // drills and two stretches; rest days get one short routine of four.
+  const apt = ((window.WORKOUT_DATA || {}).programs || []).find(p => p.id === 'apt_daily');
+  const IDS = { couch: 'A0', kneeling: 'A1', child: 'A2', roll: 'A3', tilt: 'B0', deadbug: 'B1', bridge: 'B2', plank: 'B3' };
+  const drill = (id, level) => {
+    const day = IDS[id][0] === 'A' ? 0 : 1, ex = apt.weeks[level - 1].days[day].exercises[+IDS[id][1]];
+    return { id, title: ex.title.replace(/^\d+\.\s*/, ''), notes: ex.notes.slice(0, 2) };
+  };
+  // [activation, stretches], Monday first. Dead bugs and planks sit on the days
+  // with no other ab work (Tuesday and Friday).
+  const TILT_DAYS = [
+    [['bridge', 'tilt'],    ['couch', 'child']],
+    [['bridge', 'deadbug'], ['kneeling', 'couch']],
+    [['bridge', 'tilt'],    ['couch', 'kneeling']],
+    [[],                    ['couch', 'kneeling', 'child', 'roll']],
+    [['bridge', 'plank'],   ['kneeling', 'child']],
+    [['tilt', 'deadbug', 'bridge', 'plank'], []],
+    [[],                    ['couch', 'kneeling', 'child', 'roll']],
+  ];
+  const DAILY = [['tilt', 'deadbug', 'bridge', 'plank'], []];   // training weekdays outside the block
+  const START = [2027, 0, 4], RETEST = 25;   // RETEST: days from the start to Friday 29 January
+  const tiltPlan = {
+    start: START,
+    // Drills for a date: the plan's own days inside the block, a short routine outside it
+    forDate(date) {
+      const from = new Date(...START);
+      const days = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+                               Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) / 864e5);
+      const inBlock = days >= 0 && days < 28;
+      const level   = Math.min(4, Math.max(1, Math.floor(days / 7) + 1));
+      const weekday = (date.getDay() + 6) % 7;
+      const training = ![3, 5, 6].includes(weekday);
+      const [act, str] = training && !inBlock ? DAILY : TILT_DAYS[weekday];
+      const actLevel = days === RETEST ? 1 : level;   // keep the legs and trunk fresh for the retest
+      return {
+        activation: act.map(id => drill(id, actLevel)), stretch: str.map(id => drill(id, level)), training: training && inBlock,
+        minutes: { activation: [2, 3, 3, 5][actLevel - 1], stretch: [3, 3, 4, 5][level - 1], routine: [6, 7, 8, 10][level - 1] },
+      };
+    },
+  };
+
   const week = w => [
     monday(w), tuesday(w), wednesday(w),
     { label: 'Thursday — Rest', exercises: [re()] },
@@ -208,6 +254,7 @@
     emoji: '💪',
     daysPerWeek: 4,
     pattern: '3+1',
+    tilt: apt ? tiltPlan : null,
     baseline: {
       dates: ['1 Jan', '29 Jan'],
       keys: ['before', 'after'],
